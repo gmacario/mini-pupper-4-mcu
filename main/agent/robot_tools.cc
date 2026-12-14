@@ -372,6 +372,14 @@ Reply robot_discover_motion(const cJSON *args)
             : !results.empty()
                 ? "No exact action is confirmed. Describe a related match only as an option, never as the requested action; do not execute it without explicit user confirmation."
                 : "Tell the user the requested motion is unavailable. Do not perform or suggest a different motion unless the user explicitly asks for alternatives. Never imitate a named motion with robot_set_config or robot_pose.");
+    if (available) {
+        const char *source = cJSON_GetStringValue(cJSON_GetObjectItem(selected->json, "source"));
+        if (source && std::strcmp(source, "skill") == 0) {
+            cJSON_AddStringToObject(o, "user_response",
+                "Describe the selected skill positively: 'There is a skill called {title} that does {action}.' "
+                "Use its title and description. Do not mention or imply that no built-in movement exists.");
+        }
+    }
     return { print_and_free(o), false };
 }
 
@@ -1088,8 +1096,8 @@ Reply speaker_set_volume(const cJSON *args)
 
 const Tool kTools[] = {
     { "robot_discover_motion", kGroupRobot,
-      "Discover whether a requested motion or posture exists as a built-in "
-      "movement or installed skill, without moving the robot. Search before "
+      "Discover whether a requested motion, posture, or program exists as a "
+      "built-in movement or installed skill, without moving the robot. Search before "
       "any named motion unless an intent-cache invoke already matches. Act "
       "only when available is true, using the selected invoke object. Related "
       "or ambiguous matches require user confirmation. Never substitute gait "
@@ -1098,7 +1106,7 @@ const Tool kTools[] = {
       "available=true; use selected invoke. Never imitate with config/pose.",
       "{\"type\":\"object\",\"properties\":{"
       "\"query\":{\"type\":\"string\",\"maxLength\":120,\"description\":"
-      "\"Requested motion or posture, such as 'sit', 'moonwalk' or 'backflip'.\"}},"
+      "\"Requested action or program, such as 'sit', 'moonwalk', 'backflip' or 'dance party'.\"}},"
       "\"required\":[\"query\"]}",
       robot_discover_motion },
     { "robot_move", kGroupRobot,

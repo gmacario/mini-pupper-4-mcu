@@ -35,10 +35,11 @@ Everything below is about the second kind.
 
 ## Finding out what is installed
 
-For a named robot motion or posture, use `robot_discover_motion` first. It
-checks built-ins and this installed-skill index together and returns exact
-invocations without moving the robot. For other installed programs,
-`mpx_list_skills` is the concise installed-skill index. It returns each
+For a requested robot motion, posture, or installed program, use
+`robot_discover_motion` first. It checks built-ins and this installed-skill
+index together and returns exact invocations without moving the robot.
+To browse rather than run a request, `mpx_list_skills` is the concise
+installed-skill index. It returns each
 module's exact `id` and `file`, human-readable `title`, semantic `keywords`,
 `kind` (`movement` or `program`), whether it is `runnable`, and an exact
 structured `invoke` object. Match requests against id, title and keywords

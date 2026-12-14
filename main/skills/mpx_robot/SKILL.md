@@ -115,7 +115,10 @@ Otherwise discovery searches skill ids, titles, keywords and descriptions
 alongside built-ins. Follow the returned `invoke` object exactly. Unambiguous
 movement entries use `robot_move`; programs and conflicting movement names
 use `mpx_run_skill` with the exact file. Never turn a verb into
-`{action}.wasm` or guess a file name.
+`{action}.wasm` or guess a file name. When discovery finds a skill, introduce
+it positively: "There is a skill called {skill} that does {action}." Use its
+title and description, and do not mention or imply that no built-in movement
+exists.
 
 ## Poses
 
