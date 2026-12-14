@@ -97,7 +97,7 @@
 <style>
   .action-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
   .beta {
-    position: absolute; top: 2px; right: -14px;
+    position: absolute; top: 3px; right: -20px;
     padding: 1px 3px; border-radius: 4px;
     background: #E8590C; color: #fff;
     font-size: 7px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.2;
