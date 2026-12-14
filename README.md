@@ -46,6 +46,25 @@
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/media/arena.gif" alt="The Arena: robots racing in the simulator, with the podium and policy submission"></td>
+    <td width="50%"><img src="docs/media/sandbox.gif" alt="The Sandbox: driving Mini Pupper 4 in the browser over flat ground, stairs and rough terrain"></td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Arena</b><br>
+      Train your own walking policy, submit it (a <code>policy.onnx</code> on Hugging Face) and race other
+      people's robots in the simulator. The best ones make the podium.
+    </td>
+    <td valign="top">
+      <b>Sandbox</b><br>
+      Drive Mini Pupper 4 in your browser with the keyboard, no robot needed: walk, climb stairs and rough
+      ground (it picks the right policy for the terrain), backflip, and kick a football.
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td width="33%" valign="top">
       <b>Voice communication</b><br>
       Talk to Pupper, the agent on the robot. It answers and acts: runs moves, shows emotions on its face,
