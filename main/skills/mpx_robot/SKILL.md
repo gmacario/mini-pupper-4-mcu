@@ -86,15 +86,18 @@ a handshake.
 
 **Jumps and flips.** `jump` and `jumpfwd` do what they say. `longjump` hops
 forward; `farjump` is the longest hop. Backflips are built in: `backflip` is
-the one to use by default -- it is `backflip_k7_405_l2d3`, the flip that keeps
-the screen off the floor. Older variants (`backflip1`, `backflip_stable`, `backflip_clean`,
-`backflip_stable_v0`, `backflip_clean_opt`, `backflip_stable_opt`,
-`backflip_k7`, `backflip_k7h`) were tuned for a lighter robot: do not pick
-them yourself. If someone asks for a backflip, do it -- it exists; do not say
-the robot cannot. These moves land hard, so mention a soft floor and a charged
-battery, and do not run one right after another. On a battery fuller than the
-backflip limit (12.0 V, `battery` in `robot_get_state`) a backflip is
-refused with the reason: tell the user it needs to walk a little first.
+the one to use by default -- it is `backflip2`, the app's "Backflip safe with
+screen", which lands on its paws. `backflip_k7_405_l2d3` is the earlier default:
+run it only when asked for it by that name. Older variants (`backflip1`,
+`backflip_stable`, `backflip_clean`, `backflip_stable_v0`, `backflip_clean_opt`,
+`backflip_stable_opt`, `backflip_k7`, `backflip_k7h`) were tuned for a lighter
+robot: do not pick them yourself. `sideflip` (the app's "Side flip") rolls the
+robot sideways over its left side and back onto its paws: use it when asked for
+a side flip or a sideways flip. If someone asks for a backflip, do it -- it
+exists; do not say the robot cannot. These moves land hard, so mention a soft
+floor and a charged battery, and do not run one right after another. If a
+backflip is refused for the battery (only when a backflip voltage limit is set,
+`battery` in `robot_get_state`), tell the user it needs to walk a little first.
 
 **Other.** `init` returns to the neutral standing pose. `step` marks time in
 place. `none` stops.

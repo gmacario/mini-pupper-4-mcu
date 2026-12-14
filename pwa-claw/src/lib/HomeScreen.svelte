@@ -80,9 +80,10 @@
     { id: "spin90", label: "Spin 90°", emoji: "🔃", color: "#D97A29", category: "gait" },
     { id: "jump", label: "Jump", emoji: "🤸", color: "#D97A29", category: "gait" },
     { id: "dig", label: "Dig", emoji: "⛏️", color: "#E08A2E", category: "gait" },
-    { id: "backflip_k7_405_l2d3", label: "Backflip safe with screen", short: "Backflip", emoji: "🤸", color: "#D14949", category: "gait" },
+    { id: "backflip2", label: "Backflip safe with screen", short: "Backflip", emoji: "🤸", color: "#D14949", category: "gait" },
+    { id: "sideflip", label: "Side flip", short: "Side flip", emoji: "🤸", color: "#B03A3A", category: "gait" },
   ];
-  const DEFAULT_PINNED = ["scratch", "look", "cower", "paw", "surrender", "pushup", "spin90", "jump", "dig", "backflip_k7_405_l2d3"];
+  const DEFAULT_PINNED = ["scratch", "look", "cower", "paw", "surrender", "pushup", "spin90", "jump", "dig", "backflip2", "sideflip"];
 
   // ── Saved in the browser ────────────────────────────────────
   const KEY_ASSIGN = "mpx_action_assignments_v2";   // v2 (2026-11-20): the new move list and button defaults
@@ -94,12 +95,32 @@
   let loaded = false;
 
   $effect(() => {
-    try { const s = localStorage.getItem(KEY_ASSIGN); if (s) actionAssignments = JSON.parse(s); } catch {}
-    try { const s = localStorage.getItem(KEY_CUSTOM); if (s) customActions = JSON.parse(s); } catch {}
+    // Read and fix up into plain local variables, then set the state once at the end: an $effect re-runs whenever
+    // state it READ changes, so reading pinnedActions/actionAssignments here would reload the saved buttons over
+    // every change the user makes.
+    let assign = {}, custom = [], pinned = [...DEFAULT_PINNED];
+    try { const s = localStorage.getItem(KEY_ASSIGN); if (s) assign = JSON.parse(s); } catch {}
+    try { const s = localStorage.getItem(KEY_CUSTOM); if (s) custom = JSON.parse(s); } catch {}
+    try { const s = localStorage.getItem(KEY_PINNED); if (s) pinned = JSON.parse(s); } catch {}
+    // 2026-12-09: the "Backflip safe with screen" button runs Backflip 2 (backflip2) instead of backflip_k7_405_l2d3:
+    // buttons and controller assignments saved with the old move get the new one, without duplicates
+    const OLD_FLIP = "backflip_k7_405_l2d3", NEW_FLIP = "backflip2";
     try {
-      const s = localStorage.getItem(KEY_PINNED);
-      pinnedActions = s ? JSON.parse(s) : [...DEFAULT_PINNED];
-    } catch { pinnedActions = [...DEFAULT_PINNED]; }
+      if (Array.isArray(pinned)) pinned = [...new Set(pinned.map((id) => (id === OLD_FLIP ? NEW_FLIP : id)))];
+      for (const [k, v] of Object.entries(assign || {})) {
+        if (v === OLD_FLIP) assign[k] = NEW_FLIP;
+        else if (v && typeof v === "object" && v.id === OLD_FLIP) assign[k] = { ...v, id: NEW_FLIP };
+      }
+    } catch {}
+    try {   // 2026-12-09: pin the new Side flip once on phones that already saved their buttons
+      if (!localStorage.getItem("mpx_pin_sideflip")) {
+        if (Array.isArray(pinned) && !pinned.includes("sideflip")) pinned = [...pinned, "sideflip"];
+        localStorage.setItem("mpx_pin_sideflip", "1");
+      }
+    } catch {}
+    actionAssignments = assign;
+    customActions = custom;
+    pinnedActions = pinned;
     loaded = true;
   });
   $effect(() => {

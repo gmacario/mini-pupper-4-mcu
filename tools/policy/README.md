@@ -55,6 +55,25 @@ Expected: `0 differ from the old code` for every version 1 layout and the
 built-in policies, both formats of mini_pupper_4_rl's walker and get-up the
 same, and `all passed`.
 
+## A faster walk: the command limits (`--cmd-max`)
+
+The robot clamps the app's speed commands to the file's limits. A mini_pupper_4_rl walker gets 0.12 m/s forward and
+sideways and 0.4 rad/s (its heading loop's clip) unless the export says otherwise, so a policy trained for more, such
+as mini_pupper_4_rl's sprint (`mp4_rl/skills/walker/SPRINT.md`), would only walk. Give it the range it was trained
+and evaluated on:
+
+```bash
+python tools/policy/export_mpxp.py <mini_pupper_4_rl>/runs/exports/sprint_sku1 \
+    --contract <mini_pupper_4_rl>/runs/exports/sprint_sku1/sku1_contract.json --mount swap_xy --robot sku1 \
+    --name sprint_sku1 --title "Sprint" --controls forward --cmd-max 0.7 0.12 0.4 --out sprint_sku1.mpxp
+```
+
+`--cmd-max VX VY WZ`: m/s forward, m/s sideways, rad/s. The clamp is symmetric (a stick pulled back commands -VX), so
+a policy trained faster forward than backward should be exported with `--controls forward` (the app then shows a
+forward speed, no stick). Without the option the file is byte for byte what it was. Upload it with `mpx rl upload`
+(`POST /v1/policy/upload`) and run it from the app's **Skills → RL skills**; first on a stand, then on the floor from
+a low speed up.
+
 ## A climb policy (onto a box)
 
 omniRL's climb (`climb_track.py --residual-deg`, the climb7 residual RL: a small correction the network adds to

@@ -70,6 +70,7 @@ REC_RULES = dict(target_end_deg=15.0, fall=(60.0, 0.3, 45.0, 2.0), cf=(1.0, 0.15
                  getup_timeout_s=20.0, phase_restart_s=1.0, phase_restart_tilt_deg=45.0, max_getups=10,
                  temp=(55.0, 60.0, 1.0, 45.0), walk_cur=(1500.0, 0.5), heading_wz_max=0.4)
 REC_CMD_MAX = (0.12, 0.12, 0.4)   # the walker's command (m/s, m/s, rad/s); wz: the heading loop's clip
+CMD_MAX_HARD = (2.0, 1.0, 6.0)    # --cmd-max is refused beyond these: a typing error, not a robot's range
 
 # The skill block (version 2; policy_core.h mpxp_skill_t): what the skill is and how the firmware runs it.
 SKL_MAGIC = 0x314C4B53      # "SKL1"
@@ -436,6 +437,11 @@ def main(argv=None):
     ap.add_argument("--reference", help="a climb policy's reference .npz (make_climb_reference.py; default: the run's "
                                         "config.json task.options.reference, or omniRL mp3_walk_policy/data/<its name>)")
     ap.add_argument("--residual-deg", type=float, help="a climb policy's correction range (default: the run's config)")
+    ap.add_argument("--cmd-max", type=float, nargs=3, metavar=("VX", "VY", "WZ"),
+                    help="a walk's largest commands, m/s forward and sideways and rad/s (the robot clamps the stick to "
+                         "+- these; with a heading loop WZ is also the loop's clip). Default: the walker's own "
+                         "(0.12 0.12 0.4 for a mini_pupper_4_rl walker). Give the range the policy was trained on: "
+                         "a sprint trained to 0.7 m/s needs --cmd-max 0.7 0.12 0.4, or it only walks")
     ap.add_argument("--out", required=True)
     sk = ap.add_argument_group("the skill (a version 2 file; default: the policy's meta 'skill', else from its kind)")
     sk.add_argument("--format", type=int, choices=(1, 2), default=2,
@@ -586,6 +592,21 @@ def main(argv=None):
             extra = dict(cmd_max=(float(opts.get("vx_max", 0.12)), 0.0, wz), tilt_limit=float(tl))
             print(f"terrain walk: heading loop (PI, wz +-{wz:g} rad/s), forward up to {extra['cmd_max'][0]:g} m/s, "
                   f"tilt stop {tl:.0f} deg, history {history}")
+    if a.cmd_max is not None:
+        # only where cmd_max is the command's range: a walk (a get-up's and a climb's carry their motion's length)
+        if kind != "walk" or mode != "continuous":
+            raise SystemExit("--cmd-max: only for a walk (kind walk, continuous)")
+        vx, vy, wz = (float(v) for v in a.cmd_max)
+        if not all(np.isfinite([vx, vy, wz])) or not (0.0 < vx <= CMD_MAX_HARD[0] and 0.0 <= vy <= CMD_MAX_HARD[1]
+                                                      and 0.0 <= wz <= CMD_MAX_HARD[2]):
+            raise SystemExit(f"--cmd-max {a.cmd_max}: VX in (0, {CMD_MAX_HARD[0]:g}], VY in [0, {CMD_MAX_HARD[1]:g}], "
+                             f"WZ in [0, {CMD_MAX_HARD[2]:g}]")
+        was = extra.get("cmd_max", CMD_MAX)
+        if not flags & FLAG_OMNI and vy:
+            raise SystemExit("--cmd-max: this walk has no sideways command (VY 0)")
+        extra["cmd_max"] = (vx, vy, wz)
+        print(f"command limits: {vx:g} m/s forward, {vy:g} m/s sideways, {wz:g} rad/s "
+              f"(the default was {was[0]:g} {was[1]:g} {was[2]:g})")
     extra["history"] = history
     skl = b""
     if v2:
