@@ -1,8 +1,8 @@
 <h1 align="center">Mini Pupper 4 firmware</h1>
 
 <p align="center">
-  <b>A robot dog that runs on one ESP32-S3.</b><br>
-  Gaits, flips, reinforcement learning, voice and its own phone app, with no Raspberry Pi and nothing to install.
+  <b>A robot dog that can do flips.</b><br>
+  Backflips, side flips, balance recovery with reinforcement learning, voice, and its own phone app with nothing to install.
 </p>
 
 <p align="center">
