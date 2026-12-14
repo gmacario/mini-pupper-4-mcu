@@ -111,7 +111,8 @@ void note_discovery(const cJSON *arguments, const Reply &reply)
     const char *tool = str(invoke, "tool");
     const char *query = str(arguments, "query");
     if (query && invoke && tool &&
-        (std::strcmp(tool, "robot_move") == 0 || std::strcmp(tool, "mpx_run_skill") == 0)) {
+        (std::strcmp(tool, "robot_move") == 0 || std::strcmp(tool, "robot_pose") == 0 ||
+         std::strcmp(tool, "mpx_run_skill") == 0)) {
         LearningLock lock;
         s_discovery_args = cJSON_Duplicate(invoke, true);
         cJSON_DeleteItemFromObject(s_discovery_args, "tool");
@@ -271,6 +272,7 @@ cJSON *handle_tools_call(const cJSON *id, const cJSON *params)
     if (std::strcmp(tool->name, "robot_discover_motion") == 0) {
         note_discovery(arguments, r);
     } else if (std::strcmp(tool->name, "robot_move") == 0 ||
+               std::strcmp(tool->name, "robot_pose") == 0 ||
                std::strcmp(tool->name, "mpx_run_skill") == 0) {
         learn_discovery(*tool, arguments, r);
     } else {
@@ -410,6 +412,7 @@ void notify_skill_result(const char *skill, int result_code)
 {
     if (!skill || !skill[0]) return;
     const bool stopped = network::skill_stop_requested();
+    intent_cache::note_skill_result(skill, result_code, stopped);
     std::string learned_phrase;
     std::string learned_tool;
     cJSON *learned_args = nullptr;

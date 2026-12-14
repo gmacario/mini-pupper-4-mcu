@@ -268,6 +268,32 @@ Reply robot_discover_motion(const cJSON *args)
                     : "The query is too long. Pass one short motion name or posture.");
         return { print_and_free(o), false };
     }
+
+    intent_cache::Invocation cached;
+    if (intent_cache::lookup(requested, cached)) {
+        cJSON *invoke = cJSON_Parse(cached.arguments_json.c_str());
+        if (invoke) {
+            cJSON_AddStringToObject(invoke, "tool", cached.tool.c_str());
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddBoolToObject(o, "ok", true);
+            cJSON_AddStringToObject(o, "query", requested);
+            cJSON_AddStringToObject(o, "status", "confirmed");
+            cJSON_AddBoolToObject(o, "available", true);
+            cJSON_AddBoolToObject(o, "cached", true);
+            cJSON *matches = cJSON_AddArrayToObject(o, "matches");
+            cJSON *match = cJSON_CreateObject();
+            cJSON_AddStringToObject(match, "source", "intent_cache");
+            cJSON_AddStringToObject(match, "name", cached.phrase.c_str());
+            cJSON_AddStringToObject(match, "match", "name");
+            cJSON_AddBoolToObject(match, "selected", true);
+            cJSON_AddItemToObject(match, "invoke", invoke);
+            cJSON_AddItemToArray(matches, match);
+            cJSON_AddStringToObject(o, "next",
+                "Execute only the selected cached invoke object exactly. Do not repeat discovery or change gait configuration.");
+            return { print_and_free(o), false };
+        }
+    }
+
     std::vector<std::string> query_words;
     for (const std::string &word : raw_words) {
         if (!motion_query_ignored(word) && !motion_word_in(query_words, word.c_str())) {
@@ -1098,8 +1124,10 @@ const Tool kTools[] = {
     { "robot_discover_motion", kGroupRobot,
       "Discover whether a requested motion, posture, or program exists as a "
       "built-in movement or installed skill, without moving the robot. Search before "
-      "any named motion unless an intent-cache invoke already matches. Act "
-      "only when available is true, using the selected invoke object. Related "
+      "any named motion unless an intent-cache invoke already matches. This "
+      "also checks the current intent cache and can return cached=true with "
+      "the exact selected invoke. Act only when available is true, using the "
+      "selected invoke object. Related "
       "or ambiguous matches require user confirmation. Never substitute gait "
       "configuration or a body pose.",
       "Find motion in built-ins/skills before acting. Read-only. Act only if "

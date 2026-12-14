@@ -1,8 +1,9 @@
 # Host tests
 
-Unit tests for the firmware code that does not touch the ESP32: the robot ID
-format and the key derivation (docs/ROBOT_IDENTITY_AND_KEYS.md). No board, no
-ESP-IDF, no network — which is the point: CI can prove `K_v` without hardware.
+Unit tests for firmware logic that runs without a board: robot identity, key
+derivation, voice text handling, and the intent cache. No ESP-IDF or network is
+needed; small host adapters stand in for the cache's ESP synchronization and
+configuration interfaces.
 
 ```sh
 idf.py host-test                 # shortcut, via idf_ext.py
@@ -18,6 +19,7 @@ ctest --test-dir build/host_tests --output-on-failure
 | Test | What it checks |
 |---|---|
 | `unit` | the C tests in `tests/` |
+| `intent_cache_unit` | real intent-cache matching, persistence, usage accounting, and synchronous/asynchronous learning |
 | `python_selftest` | `tools/mpx_id.py selftest` — the §11 test-1 properties (100k generated IDs, every single-symbol substitution rejected, the §6.3 vectors) |
 | `vectors_up_to_date` | `tools/vectors/identity.json` was regenerated after the last algorithm change |
 | `id_cli_rejects_bad_ids` | `mpx_id.py check` exits non-zero on a bad ID |
@@ -42,13 +44,11 @@ exact failure is printed as `file:line: what`, so no separate report is needed.
 
 ## The one rule
 
-Everything compiled into `mpx_host_tests` must be ESP-free. If a file includes
-an `esp_*.h` header it does not belong here — and, more importantly, if the
-algorithm lives in such a file it cannot be tested without a board. So
-`mpx_id.c` and `mpx_derive.c` take the secret and an HMAC callback as
-arguments; `mpx_identity.cc` is the thin ESP adapter that supplies
-`esp_hmac_calculate` and the eFuse reads. The tests supply `mbedtls_md_hmac`,
-or the shared code is called with the vector's key material directly.
+Tests must run without ESP-IDF or hardware. Identity algorithms stay ESP-free:
+`mpx_id.c` and `mpx_derive.c` take the secret and an HMAC callback as arguments;
+`mpx_identity.cc` is the thin ESP adapter. The intent-cache executable compiles
+the real cache against `esp_stubs/`; keep those adapters limited to host-side
+synchronization, configuration, logging, and error values.
 
 ## Golden vectors
 

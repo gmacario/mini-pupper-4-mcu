@@ -16,6 +16,7 @@
 #include "agent/agent_config.h"
 #include "agent/agent_fs.h"
 #include "agent/intent_cache.h"
+#include "agent/robot_tools.h"
 #include "app_claw.h"
 #include "cap_im_local.h"
 #include "claw_agent_mgr.h"
@@ -228,6 +229,36 @@ esp_err_t on_outbound(const cap_im_local_message_t *msg, void *)
 	return ESP_OK;
 }
 
+bool run_cached_voice(const char *session_id, const char *text)
+{
+	intent_cache::Invocation invocation;
+	if (!intent_cache::lookup(text, invocation)) return false;
+
+	ESP_LOGI(TAG, "voice cache hit: \"%s\" -> %s", invocation.phrase.c_str(),
+	         invocation.tool.c_str());
+	const robot_tools::Reply reply =
+		robot_tools::call(invocation.tool.c_str(), invocation.arguments_json.c_str());
+	cJSON *result = cJSON_Parse(reply.text.c_str());
+	const bool accepted = !reply.error && cJSON_IsTrue(cJSON_GetObjectItem(result, "ok"));
+	const bool running = accepted && cJSON_IsTrue(cJSON_GetObjectItem(result, "running"));
+	cJSON_Delete(result);
+	if (!accepted) {
+		ESP_LOGW(TAG, "cached voice invoke was rejected; using normal discovery");
+		return false;
+	}
+	const esp_err_t use_err = intent_cache::note_use(invocation.phrase.c_str());
+	if (use_err != ESP_OK) {
+		ESP_LOGW(TAG, "could not update cached intent usage: %s", esp_err_to_name(use_err));
+	}
+
+	cap_im_local_message_t message = {};
+	message.channel = kChannel;
+	message.chat_id = session_id;
+	message.sender_id = kSenderId;
+	message.text = running ? "Started." : "Done.";
+	return on_outbound(&message, nullptr) == ESP_OK;
+}
+
 }  // namespace
 
 namespace agent {
@@ -323,10 +354,14 @@ esp_err_t submit(const char *session_id, const char *text)
 esp_err_t submit_voice(const char *session_id, const char *text)
 {
 	if (!text) return ESP_ERR_INVALID_ARG;
+	if (!s_running || agent_config::mode() == agent_config::Mode::Off) {
+		return ESP_ERR_INVALID_STATE;
+	}
 	const esp_err_t policy_err = restrict_voice_tools(session_id);
 	if (policy_err != ESP_OK) {
 		return policy_err;
 	}
+	if (run_cached_voice(session_id, text)) return ESP_OK;
 	/* Voice normally needs one direct response, not a visible agent loop.
 	 * Keep physical-action tools available, but make them the exception.
 	 * The end marker is consumed by voice_brain and is never spoken. */

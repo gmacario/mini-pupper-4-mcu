@@ -48,8 +48,8 @@ esp_err_t apply_config();
  */
 esp_err_t submit(const char *session_id, const char *text);
 
-/** Voice variant: asks for one concise direct response, avoiding unnecessary
- *  tool/agent rounds while retaining tools for explicit physical actions. */
+/** Voice variant: executes an exact cached action directly, with normal model
+ *  discovery as its fallback. Other turns ask for one concise direct response. */
 esp_err_t submit_voice(const char *session_id, const char *text);
 
 /** Delete ESP-Claw's public session-history artifacts for one conversation. */

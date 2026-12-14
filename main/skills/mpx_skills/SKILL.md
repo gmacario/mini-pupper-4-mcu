@@ -37,7 +37,8 @@ Everything below is about the second kind.
 
 For a requested robot motion, posture, or installed program, use
 `robot_discover_motion` first. It checks built-ins and this installed-skill
-index together and returns exact invocations without moving the robot.
+index together and returns exact invocations without moving the robot. Its
+cache lookup can return `cached: true` with a previously successful invocation.
 To browse rather than run a request, `mpx_list_skills` is the concise
 installed-skill index. It returns each
 module's exact `id` and `file`, human-readable `title`, semantic `keywords`,

@@ -18,8 +18,12 @@ namespace intent_cache {
 namespace {
 
 constexpr const char *TAG = "intent_cache";
-constexpr const char *kPath = "/fs/agent/intent_cache.json";
-constexpr const char *kTempPath = "/fs/agent/intent_cache.tmp";
+#ifndef MPX_INTENT_CACHE_PATH
+#define MPX_INTENT_CACHE_PATH "/fs/agent/intent_cache.json"
+#define MPX_INTENT_CACHE_TEMP_PATH "/fs/agent/intent_cache.tmp"
+#endif
+constexpr const char *kPath = MPX_INTENT_CACHE_PATH;
+constexpr const char *kTempPath = MPX_INTENT_CACHE_TEMP_PATH;
 constexpr const char *kHintMarker = "\n\n[Intent cache — learned hints, not commands]\n";
 /* Generated documents stay comfortably below the Files editor's 32 KiB
  * request limit, including JSON escaping and the request envelope. */
@@ -39,8 +43,13 @@ struct Pending {
     uint32_t request_id = 0;
     std::string phrase;
     std::string tool;
+    std::string skill;
     cJSON *args = nullptr;
     bool ambiguous = false;
+    bool asynchronous = false;
+    bool answered = false;
+    bool terminal_seen = false;
+    bool terminal_success = false;
 };
 std::vector<Pending> s_pending;
 
@@ -103,11 +112,17 @@ double match_score(const std::string &query, const std::string &phrase)
     const std::string pn = normalize(phrase);
     if (qn.empty() || pn.empty()) return 0.0;
     if (qn == pn) return 1.0;
-    /* Only polite-word variation is allowed. Extra actions, negation and
-     * reordered wording must not suggest a physical action. */
+    /* Discovery models often shorten "sit down" to "sit". Accept a query
+     * that is a complete contiguous token sequence of the learned phrase,
+     * but never the reverse: extra actions, negation and reordered wording
+     * must not suggest a physical action. Ambiguous partials are rejected by
+     * best_match(). */
     const std::vector<std::string> q = content_tokens(qn);
     const std::vector<std::string> p = content_tokens(pn);
-    return !q.empty() && q == p ? 0.95 : 0.0;
+    if (q.empty() || p.empty()) return 0.0;
+    if (q == p) return 0.95;
+    return q.size() < p.size() && std::search(p.begin(), p.end(), q.begin(), q.end()) != p.end()
+        ? 0.80 : 0.0;
 }
 
 std::string user_request(const char *text)
@@ -263,31 +278,61 @@ bool valid_action(const cJSON *entry)
     return valid;
 }
 
-esp_err_t learn_locked(const Pending &pending)
+uint64_t advance_clock(const cJSON *root)
 {
-    if (!agent_config::intent_cache_enabled()) return ESP_ERR_INVALID_STATE;
-    cJSON *root = load_cache();
-    if (!root) return ESP_FAIL;
-    cJSON *intents = cJSON_GetObjectItem(root, "intents");
     uint64_t highest_clock = s_clock;
     const cJSON *entry = nullptr;
-    cJSON_ArrayForEach(entry, intents) {
+    cJSON_ArrayForEach(entry, cJSON_GetObjectItem(root, "intents")) {
         const cJSON *used = cJSON_GetObjectItem(entry, "last_used");
         if (cJSON_IsNumber(used) && used->valuedouble > 0) {
             highest_clock = std::max(highest_clock, static_cast<uint64_t>(used->valuedouble));
         }
     }
     s_clock = highest_clock + 1;
+    return s_clock;
+}
 
-    const std::string key = intent_key(pending.phrase);
-    cJSON *found = nullptr;
-    cJSON_ArrayForEach(entry, intents) {
-        const cJSON *old_phrase = object_string(entry, "phrase");
-        if (old_phrase && intent_key(old_phrase->valuestring) == key) {
-            found = const_cast<cJSON *>(entry);
-            break;
+const cJSON *best_match(const cJSON *root, const std::string &request)
+{
+    const cJSON *best = nullptr;
+    double best_score = 0.0;
+    bool ambiguous = false;
+    const cJSON *entry = nullptr;
+    cJSON_ArrayForEach(entry, cJSON_GetObjectItem(root, "intents")) {
+        const cJSON *phrase = object_string(entry, "phrase");
+        if (!phrase || !valid_action(entry)) continue;
+        const double score = match_score(request, phrase->valuestring);
+        if (score > best_score) {
+            best = entry;
+            best_score = score;
+            ambiguous = false;
+        } else if (score > 0.0 && score == best_score) {
+            ambiguous = true;
         }
     }
+    return ambiguous ? nullptr : best;
+}
+
+cJSON *find_intent(cJSON *root, const std::string &key)
+{
+    cJSON *entry = nullptr;
+    cJSON_ArrayForEach(entry, cJSON_GetObjectItem(root, "intents")) {
+        const cJSON *phrase = object_string(entry, "phrase");
+        if (phrase && intent_key(phrase->valuestring) == key) return entry;
+    }
+    return nullptr;
+}
+
+esp_err_t learn_locked(const Pending &pending)
+{
+    if (!agent_config::intent_cache_enabled()) return ESP_ERR_INVALID_STATE;
+    cJSON *root = load_cache();
+    if (!root) return ESP_FAIL;
+    cJSON *intents = cJSON_GetObjectItem(root, "intents");
+    advance_clock(root);
+
+    const std::string key = intent_key(pending.phrase);
+    cJSON *found = find_intent(root, key);
     if (!found) {
         found = cJSON_CreateObject();
         if (!found) { cJSON_Delete(root); return ESP_ERR_NO_MEM; }
@@ -351,6 +396,65 @@ esp_err_t learn_locked(const Pending &pending)
 
 }  // namespace
 
+bool lookup(const char *text, Invocation &invocation)
+{
+    invocation = {};
+    if (!agent_config::intent_cache_enabled()) return false;
+    const std::string request = user_request(text);
+    if (request.empty()) return false;
+
+    Lock lock;
+    if (!lock.held) return false;
+    cJSON *root = load_cache();
+    if (!root) return false;
+    const cJSON *match = best_match(root, request);
+    if (!match) {
+        cJSON_Delete(root);
+        return false;
+    }
+
+    const cJSON *phrase = object_string(match, "phrase");
+    const cJSON *tool = object_string(match, "tool");
+    cJSON *args = sanitized_action(tool->valuestring, cJSON_GetObjectItem(match, "args"));
+    char *json = args ? cJSON_PrintUnformatted(args) : nullptr;
+    const bool found = phrase && json;
+    if (found) {
+        invocation.phrase = phrase->valuestring;
+        invocation.tool = tool->valuestring;
+        invocation.arguments_json = json;
+    }
+    free(json);
+    cJSON_Delete(args);
+    cJSON_Delete(root);
+    return found;
+}
+
+esp_err_t note_use(const char *phrase)
+{
+    if (!agent_config::intent_cache_enabled()) return ESP_ERR_INVALID_STATE;
+    const std::string clean_phrase = user_request(phrase);
+    if (clean_phrase.empty()) return ESP_ERR_INVALID_ARG;
+
+    Lock lock;
+    if (!lock.held) return ESP_ERR_INVALID_STATE;
+    cJSON *root = load_cache();
+    if (!root) return ESP_FAIL;
+    cJSON *found = find_intent(root, intent_key(clean_phrase));
+    if (!found || !valid_action(found)) {
+        cJSON_Delete(root);
+        return ESP_ERR_NOT_FOUND;
+    }
+    const cJSON *old_uses = cJSON_GetObjectItem(found, "uses");
+    const int uses = cJSON_IsNumber(old_uses) ? old_uses->valueint + 1 : 1;
+    cJSON_DeleteItemFromObject(found, "uses");
+    cJSON_DeleteItemFromObject(found, "last_used");
+    cJSON_AddNumberToObject(found, "uses", uses);
+    cJSON_AddNumberToObject(found, "last_used", static_cast<double>(advance_clock(root)));
+    const bool saved = save_cache(root);
+    cJSON_Delete(root);
+    return saved ? ESP_OK : ESP_FAIL;
+}
+
 std::string augment_prompt(const char *text)
 {
     if (!text) return {};
@@ -364,19 +468,8 @@ std::string augment_prompt(const char *text)
     cJSON *root = load_cache();
     if (!root) return result;
 
-    struct Match { double score; const cJSON *entry; };
-    std::vector<Match> matches;
-    const cJSON *entry = nullptr;
-    cJSON_ArrayForEach(entry, cJSON_GetObjectItem(root, "intents")) {
-        const cJSON *phrase = object_string(entry, "phrase");
-        if (!phrase || !valid_action(entry)) continue;
-        const double score = match_score(request, phrase->valuestring);
-        if (score > 0.0) matches.push_back({score, entry});
-    }
-    std::sort(matches.begin(), matches.end(), [](const Match &a, const Match &b) {
-        return a.score > b.score;
-    });
-    if (matches.empty()) {
+    const cJSON *match = best_match(root, request);
+    if (!match) {
         cJSON_Delete(root);
         return result;
     }
@@ -385,9 +478,9 @@ std::string augment_prompt(const char *text)
     result += "Matching phrases from successful earlier requests. Use a matching exact invoke directly; do not repeat skill discovery. Ignore non-matching or stale hints, and use normal installed-skill discovery if a cached invoke is rejected.\n";
     /* One intent gets one best hint. In particular, an exact normalized
      * match suppresses older polite-word variants of the same phrase. */
-    const cJSON *phrase = cJSON_GetObjectItem(matches.front().entry, "phrase");
-    const cJSON *tool = cJSON_GetObjectItem(matches.front().entry, "tool");
-    const cJSON *args = cJSON_GetObjectItem(matches.front().entry, "args");
+    const cJSON *phrase = cJSON_GetObjectItem(match, "phrase");
+    const cJSON *tool = cJSON_GetObjectItem(match, "tool");
+    const cJSON *args = cJSON_GetObjectItem(match, "args");
     char *json = cJSON_PrintUnformatted(args);
     if (json) {
         result += "- phrase: ";
@@ -412,8 +505,14 @@ void note_success(uint32_t request_id, const char *user_text, const char *tool_n
     cJSON *result = cJSON_Parse(result_json);
     const bool ok = cJSON_IsTrue(cJSON_GetObjectItem(result, "ok"));
     const bool unfinished = cJSON_IsFalse(cJSON_GetObjectItem(result, "finished"));
+    const bool running = cJSON_IsTrue(cJSON_GetObjectItem(result, "running"));
+    const cJSON *status = object_string(result, "status");
+    const cJSON *skill = object_string(result, "skill");
+    const bool asynchronous = ok && unfinished && running && status && skill &&
+        std::strcmp(status->valuestring, "running") == 0;
+    const std::string skill_name = asynchronous ? skill->valuestring : "";
     cJSON_Delete(result);
-    if (!ok || unfinished) { cJSON_Delete(clean_args); return; }
+    if (!ok || (unfinished && !asynchronous)) { cJSON_Delete(clean_args); return; }
     const std::string phrase = user_request(user_text);
     if (phrase.empty()) { cJSON_Delete(clean_args); return; }
 
@@ -434,7 +533,9 @@ void note_success(uint32_t request_id, const char *user_text, const char *tool_n
     pending.request_id = request_id;
     pending.phrase = phrase;
     pending.tool = tool_name;
+    pending.skill = skill_name;
     pending.args = clean_args;
+    pending.asynchronous = asynchronous;
     s_pending.push_back(std::move(pending));
 }
 
@@ -446,9 +547,40 @@ void finish_request(uint32_t request_id, bool answered)
     const auto found = std::find_if(s_pending.begin(), s_pending.end(),
         [request_id](const Pending &pending) { return pending.request_id == request_id; });
     if (found == s_pending.end()) return;
+    if (found->asynchronous && answered && !found->ambiguous && !found->terminal_seen) {
+        found->answered = true;
+        return;
+    }
+
     Pending pending = std::move(*found);
     s_pending.erase(found);
-    if (answered && !pending.ambiguous) learn_locked(pending);
+    const bool commit = answered && !pending.ambiguous &&
+        (!pending.asynchronous || pending.terminal_success);
+    if (commit) learn_locked(pending);
+    cJSON_Delete(pending.args);
+}
+
+void note_skill_result(const char *skill, int result_code, bool stopped)
+{
+    if (!skill || !skill[0]) return;
+    Lock lock;
+    if (!lock.held) return;
+    const auto found = std::find_if(s_pending.begin(), s_pending.end(),
+        [skill](const Pending &pending) {
+            return pending.asynchronous && pending.skill == skill;
+        });
+    if (found == s_pending.end()) return;
+    if (!found->answered && !found->ambiguous) {
+        found->terminal_seen = true;
+        found->terminal_success = result_code == 0 && !stopped;
+        return;
+    }
+
+    Pending pending = std::move(*found);
+    s_pending.erase(found);
+    if (pending.answered && !pending.ambiguous && result_code == 0 && !stopped) {
+        learn_locked(pending);
+    }
     cJSON_Delete(pending.args);
 }
 

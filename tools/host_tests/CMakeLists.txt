@@ -10,7 +10,7 @@
 # or just: idf.py host-test   (see idf_ext.py)
 
 cmake_minimum_required(VERSION 3.16)
-project(mpx_host_tests C)
+project(mpx_host_tests C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -52,10 +52,9 @@ add_custom_command(
 
 # ── Sources under test ──────────────────────────────────────────────────────
 #
-# ESP-free only. The rule for components/mpx_identity: if a file includes an
-# esp_*.h header it does not belong here, and if the algorithm lives in such a
-# file it cannot be tested without a board. mpx_id.c and mpx_derive.c are kept
-# free of ESP headers for exactly this reason; mpx_identity.cc adapts them.
+# ESP-free identity sources. mpx_id.c and mpx_derive.c are kept free of ESP
+# headers for exactly this reason; mpx_identity.cc adapts them. The separate
+# intent-cache target below uses host stubs for its small ESP-facing surface.
 set(MPX_IDENTITY_SOURCES
     ${MPX_REPO_ROOT}/components/mpx_identity/mpx_id.c
     ${MPX_REPO_ROOT}/components/mpx_identity/mpx_derive.c
@@ -110,6 +109,30 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(NAME unit COMMAND mpx_host_tests)
+
+add_executable(mpx_intent_cache_tests
+    main.c
+    test_harness.c
+    tests/test_intent_cache.cc
+    intent_cache_stubs.cc
+    ${MPX_REPO_ROOT}/main/agent/intent_cache.cc
+    ${MPX_REPO_ROOT}/managed_components/espressif__cjson/cJSON/cJSON.c
+)
+target_include_directories(mpx_intent_cache_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/esp_stubs"
+    "${MPX_REPO_ROOT}/main"
+    "${MPX_REPO_ROOT}/managed_components/espressif__cjson/cJSON"
+)
+target_compile_definitions(mpx_intent_cache_tests PRIVATE
+    MPX_INTENT_CACHE_PATH="${CMAKE_CURRENT_BINARY_DIR}/intent_cache.json"
+    MPX_INTENT_CACHE_TEMP_PATH="${CMAKE_CURRENT_BINARY_DIR}/intent_cache.tmp"
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(mpx_intent_cache_tests PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wshadow;-Wconversion>)
+endif()
+add_test(NAME intent_cache_unit COMMAND mpx_intent_cache_tests)
 
 # ── Reference implementation checks ────────────────────────────────────────
 #

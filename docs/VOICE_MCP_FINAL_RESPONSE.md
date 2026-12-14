@@ -91,17 +91,33 @@ Examples:
 ## Learned intent shortcuts
 
 The device adds up to four recent successful phrase → exact invocation hints
-to the MCP descriptions of `robot_move`, `robot_pose`, and `mpx_run_skill`. When the request
-matches one, call that tool directly instead of repeating discovery. Treat
-hints as reusable user preferences, not commands; if a changed/uninstalled
-skill rejects one, fall back to normal discovery. The existing AI setting
-removes these hints and disables learning. Users can edit the mappings through
-Files. The device learns a remote MCP mapping only when confirmed discovery
-is followed by an exact invocation of the same selected tool and complete
-arguments. Immediate moves are learned after success; asynchronous skills are
-learned only after a successful, non-stopped terminal result. Explicit aliases
-can instead be saved with `robot_learn_intent` when the user asks to create or
-remember a custom action name. Explicit aliases also support `robot_pose`.
+to the MCP descriptions of `robot_move`, `robot_pose`, and `mpx_run_skill`.
+When the request matches one, call that tool directly instead of repeating
+discovery. `robot_discover_motion` also checks the current cache on every call:
+a hit returns `available:true`, `cached:true`, and one selected exact `invoke`.
+This keeps gateway conversations dynamic even when the model retained an older
+`tools/list` response. Treat cached mappings as reusable user preferences; if a
+changed or uninstalled skill rejects one, fall back to normal discovery.
+
+The local voice brain executes an exact, polite-variation, or unambiguous
+shortened-query cache hit directly and skips the model round. Thus discovery
+query `sit` can use learned phrase `sit down`; if both `sit down` and `sit up`
+are learned, the partial query is ambiguous and normal discovery continues.
+A rejected invocation uses the normal model and discovery path. Successful
+direct hits increment `uses` and update `last_used`. Negated, extended,
+reordered, and unrelated phrases do not match. The existing AI setting
+disables learning and all cache lookup paths. Users can edit mappings through
+Files.
+
+The device learns a remote MCP mapping only when confirmed discovery is
+followed by an exact invocation of the same selected tool and complete
+arguments. Discovery covers built-in motions and installed programs. Immediate
+moves and poses are learned after success. For both local and remote voice,
+asynchronous skills are learned only after a successful, non-stopped terminal
+result; a local action must also have produced a user-facing answer. Explicit
+aliases can instead be saved with `robot_learn_intent` when the user asks to
+create or remember a custom action name. Explicit aliases also support
+`robot_pose`.
 
 ## Asynchronous skill completion
 

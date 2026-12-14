@@ -57,8 +57,8 @@ const Tool *find(const char *name);
 const char *claw_description(const Tool &t);
 
 /** MCP-style descriptor: {"name","description","inputSchema"}. Caller frees.
- * include_intent_hints adds learned mappings for the remote MCP model; the
- * on-device agent instead receives per-request matching hints. */
+ * include_intent_hints adds learned mappings for the remote MCP model. Local
+ * voice also uses exact cache hits directly and through motion discovery. */
 cJSON *descriptor(const Tool &t, bool include_intent_hints = false);
 
 /** Run a tool on parsed arguments (nullptr = none). */
