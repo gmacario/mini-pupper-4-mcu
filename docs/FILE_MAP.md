@@ -229,7 +229,7 @@ that unlock its tools.
 |---|---|
 | [wasm_sandbox.{h,cc}](../main/wasm/wasm_sandbox.cc) | The WAMR runtime: run lifecycle (`on_start`/`on_tick`/`on_stop`), the one-skill-at-a-time rule, watchdog/cancel, and the native-symbol table registration. Every run executes on a pthread whose stack lives in PSRAM (`esp_pthread_cfg_t.stack_alloc_caps`), because internal RAM has no 16 KB contiguous block once voice is up — safe only while `CONFIG_SPIRAM_XIP_FROM_PSRAM` keeps the flash cache on. |
 | [wasm_decrypt.{h,cc}](../main/wasm/wasm_decrypt.cc) | MPXE encrypted-skill support: magic/version checks, key unwrap with the robot key + UUID, and WASM decryption. |
-| [registry.{h,cc}](../main/wasm/registry.cc) | Reads the `mpx` custom section of every `.wasm`/`.mpxe` on LittleFS (slug, title, description/readme, tags/aliases/triggers, provides_gait, abi, autorun, behaviour, `on[]`); rescanned at boot, after upload and after delete. |
+| [registry.{h,cc}](../main/wasm/registry.cc) | Reads the `mpx` custom section of every `.wasm`/`.mpxe` on LittleFS (slug, title, version, description/readme, tags/aliases/triggers, provides_gait, abi, autorun, behaviour, `on[]`); rescanned at boot, after upload and after delete. |
 
 ---
 

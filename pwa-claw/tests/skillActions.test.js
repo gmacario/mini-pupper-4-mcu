@@ -179,7 +179,7 @@ test("Move install records paths, executes all steps, and waits for indexing", a
     'fs.write("/moonwalk.mpxe", bytes)',
   ];
   const result = await installMotionSkill("vendor~moonwalk", {
-    deploySkill: async () => ({ skills: [{ commands: scripts.map((script) => ({ script })) }] }),
+    deploySkill: async () => ({ skills: [{ version: "1.4.0", commands: scripts.map((script) => ({ script })) }] }),
     onPaths: (paths) => events.push(["paths", paths]),
     enqueueLua: async (script) => events.push(["enqueue", script]),
     fetchImpl: async () => ({
@@ -189,6 +189,7 @@ test("Move install records paths, executes all steps, and waits for indexing", a
     attempts: 1,
   });
   assert.deepEqual(result.paths, ["/notes.txt", "/moonwalk.mpxe"]);
+  assert.equal(result.version, "1.4.0");
   assert.deepEqual(events.map((event) => event[0]), ["paths", "enqueue", "enqueue"]);
 });
 

@@ -4,6 +4,7 @@
   import RLSkillSheet from "./RLSkillSheet.svelte";
   import { RL_SKILLS, ROBOT_NAME } from "./rlSkills.js";
   import { installMotionSkill, marketplaceSkillType } from "./skillActions.js";
+  import { rememberSkillVersion } from "./skillUpdates.js";
   import {
     RlInstallError,
     installRlSkill,
@@ -353,6 +354,7 @@
     try {
       await fetchRobotSkills();
       if (generation !== checkoutGeneration) return;
+      if (typeOf(skill) === "awa") rememberSkillVersion(skill.id, skill.current_version);
       // Owning a Move skill and installing it are separate choices. Leave the
       // package in the Store until the owner explicitly downloads it.
       checkoutStage = typeOf(skill) === "wasm" || typeOf(skill) === "rl" ? "owned" : "paid";
@@ -431,12 +433,13 @@
     try {
       // The gateway returns Lua deployment steps; fetching them alone does
       // not put the Move skill on the robot.
-      await installMotionSkill(skill.id, {
+      const result = await installMotionSkill(skill.id, {
         deploySkill,
         enqueueLua,
         grantWrites,
         onPaths: (paths) => rememberDeployment(skill.id, paths),
       });
+      rememberSkillVersion(skill.id, result.version || skill.current_version);
       if (generation !== checkoutGeneration) return;
       checkoutStage = "paid";
     } catch (e) {

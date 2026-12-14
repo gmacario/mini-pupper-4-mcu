@@ -40,6 +40,7 @@ struct Entry {
     std::string file;          /**< "/moonwalk.wasm"                       */
     std::string slug;          /**< "moonwalk"                             */
     std::string title;         /**< human-readable manifest title            */
+    std::string version;       /**< manifest semver, or empty if unspecified */
     std::string description;   /**< concise capability description           */
     std::vector<std::string> keywords; /**< tags/aliases/triggers for matching */
     std::string provides_gait; /**< movement name it registers, or empty   */
