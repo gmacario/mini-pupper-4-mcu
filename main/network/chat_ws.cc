@@ -1630,6 +1630,36 @@ static void upstream_task(void *arg)
  *  Public API
  * ═══════════════════════════════════════════════════════════════ */
 
+void broadcast_subagent_event(const SubagentEvent &event)
+{
+    if (!event.session_id || !event.session_id[0] || !event.agent_id || !event.agent_id[0]) return;
+    if (event.phase && std::strcmp(event.phase, "reporting") == 0) {
+        const int seq = next_step_seq(event.session_id);
+        send_step_to_pwa(event.session_id,
+                         "The subagent returned its result. Pupper is reviewing it.", seq, seq);
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return;
+    cJSON_AddStringToObject(root, "type", "subagent");
+    cJSON_AddStringToObject(root, "session_id", event.session_id);
+    cJSON_AddStringToObject(root, "agent_id", event.agent_id);
+    cJSON_AddStringToObject(root, "phase", event.phase ? event.phase : "status");
+    cJSON_AddStringToObject(root, "status", event.status ? event.status : "running");
+    if (event.agent_type && event.agent_type[0]) {
+        cJSON_AddStringToObject(root, "agent_type", event.agent_type);
+    }
+    if (event.text && event.text[0]) cJSON_AddStringToObject(root, "text", event.text);
+    if (event.task && event.task[0]) cJSON_AddStringToObject(root, "task", event.task);
+    cJSON_AddNumberToObject(root, "ts", static_cast<double>(esp_timer_get_time() / 1000000LL));
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json) {
+        broadcast_to_pwa(event.session_id, json);
+        cJSON_free(json);
+    }
+}
+
 /* Voice turns are not tied to the text session currently open in a phone. */
 void broadcast_voice_to_pwa(const char *json_text)
 {

@@ -134,6 +134,17 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME intent_cache_unit COMMAND mpx_intent_cache_tests)
 
+add_executable(mpx_subagent_session_tests
+    main.c
+    test_harness.c
+    tests/test_subagent_session.cc
+)
+target_include_directories(mpx_subagent_session_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${MPX_REPO_ROOT}/main"
+)
+add_test(NAME subagent_session_unit COMMAND mpx_subagent_session_tests)
+
 # ── Reference implementation checks ────────────────────────────────────────
 #
 # Three separate tests so a failure says which one broke: the algorithm

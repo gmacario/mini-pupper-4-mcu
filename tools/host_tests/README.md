@@ -20,6 +20,7 @@ ctest --test-dir build/host_tests --output-on-failure
 |---|---|
 | `unit` | the C tests in `tests/` |
 | `intent_cache_unit` | real intent-cache matching, persistence, usage accounting, and synchronous/asynchronous learning |
+| `subagent_session_unit` | canonical ESP-Claw subagent IDs map back to the PWA conversation used for event delivery |
 | `python_selftest` | `tools/mpx_id.py selftest` — the §11 test-1 properties (100k generated IDs, every single-symbol substitution rejected, the §6.3 vectors) |
 | `vectors_up_to_date` | `tools/vectors/identity.json` was regenerated after the last algorithm change |
 | `id_cli_rejects_bad_ids` | `mpx_id.py check` exits non-zero on a bad ID |
