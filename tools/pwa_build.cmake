@@ -112,10 +112,13 @@ endif()
 message(STATUS "pwa-claw: rebuilding the phone app: ${mpx_reason}")
 
 # ── node_modules: `npm ci` when it is absent or the lockfile moved on ───────
+# Checks for node_modules/.package-lock.json (written by every npm install) and
+# not just the folder, so an empty node_modules (e.g. a fresh Docker volume) or
+# one left by a failed install also gets `npm ci`.
 set(mpx_needs_ci FALSE)
-if(NOT EXISTS "${mpx_node_modules}")
+if(NOT EXISTS "${mpx_installed_lock}")
     set(mpx_needs_ci TRUE)
-elseif(EXISTS "${mpx_package_lock}" AND EXISTS "${mpx_installed_lock}")
+elseif(EXISTS "${mpx_package_lock}")
     file(TIMESTAMP "${mpx_package_lock}" mpx_lock_ts "%s" UTC)
     file(TIMESTAMP "${mpx_installed_lock}" mpx_installed_ts "%s" UTC)
     if(mpx_lock_ts AND mpx_installed_ts AND mpx_lock_ts GREATER mpx_installed_ts)

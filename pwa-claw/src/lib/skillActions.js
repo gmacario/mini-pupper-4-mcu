@@ -122,7 +122,8 @@ export async function installMotionSkill(skillId, { deploySkill, enqueueLua, onP
   } finally {
     if (granted) { try { await grantWrites([]); } catch { /* it expires by itself */ } }
   }
-  return { paths, scripts };
+  const versions = [...new Set((data.skills || []).map((entry) => entry.version).filter(Boolean))];
+  return { paths, scripts, version: versions.length === 1 ? versions[0] : null };
 }
 
 /** Delete all known package files and preserve state if any delete fails. */

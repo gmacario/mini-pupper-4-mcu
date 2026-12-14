@@ -181,11 +181,13 @@ static volatile bool s_debug;
 static float s_last_volume_dbfs;
 static int   s_last_vad;
 /* ── Talking over the robot (hands-free) ─────────────────────────────────────
- * While a reply or the music plays, the front end listens through its echo
- * cancellation (the speaker's own sound is taken out of the microphone). When
- * its VAD hears speech for s_onset_need fetches in a row (32 ms each) that is
- * you, talking over it: the loop stops the reply / the music and gives you the
- * turn, without waiting for the server to notice. */
+ * While music plays, or a reply plays on a gateway without speech barge-in,
+ * the front end listens through its echo cancellation (the speaker's own sound
+ * is taken out of the microphone). When its VAD hears speech for s_onset_need
+ * fetches in a row (32 ms each) that is you, talking over it: the loop stops
+ * the reply / the music and gives you the turn. A full-duplex voice gateway
+ * instead confirms speech from the streamed AFE output before cancelling a
+ * reply; its VAD decision must not be preempted by this local fallback. */
 #define ONSET_REPLY_FETCHES  10   /* ~0.32 s of speech over a reply */
 #define ONSET_MUSIC_FETCHES  14   /* ~0.45 s over music (louder, steadier echo) */
 static volatile bool s_onset_armed;
@@ -1151,7 +1153,10 @@ static void wake_auto_task(void *arg)
             bool ended = false;
             s_onset = false;
             s_onset_need = ONSET_REPLY_FETCHES;
-            s_onset_armed = s_active;      /* talk over the reply: it stops and you have the turn */
+            /* The negotiated barge-in stream already gives the gateway's VAD
+             * the cleaned PCM. Local WebRTC VAD can classify residual TTS as
+             * speech; aborting here would bypass the gateway's confirmation. */
+            s_onset_armed = s_active && !barge_talk;
             for (uint32_t waited = 0; s_auto_run && waited < WAKE_REPLY_TIMEOUT_MS; waited += 250) {
                 trigger = wake_auto_wait_trigger(250);
                 if (trigger != WAKE_TRIGGER_NONE || finished) {

@@ -65,6 +65,7 @@ set(sources
     # tool table exist in every build (the voice server's MCP and /v1/ai use
     # them); agent_runtime.cc compiles to stubs when the agent is off.
     "agent/agent_config.cc"
+    "agent/intent_cache.cc"
     "agent/robot_tools.cc"
     "agent/agent_runtime.cc"
 )
@@ -78,6 +79,7 @@ if(CONFIG_APP_AGENT_ENABLE)
         "agent/agent_caps.cc"
         "agent/agent_lua.cc"
         "agent/claw_overrides.c"
+        "agent/subagent_monitor.cc"
     )
 endif()
 
@@ -334,4 +336,14 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE LUA_32BITS=1)
 if(CONFIG_APP_AGENT_ENABLE)
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_event_router_init")
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_event_router_init")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_agent_mgr_init")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_agent_mgr_init")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_agent_mgr_spawn_subagent")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_agent_mgr_spawn_subagent")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_core_submit")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_core_submit")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_core_add_completion_observer")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_core_add_completion_observer")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=claw_event_router_publish")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u __wrap_claw_event_router_publish")
 endif()

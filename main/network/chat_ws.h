@@ -60,6 +60,19 @@ esp_err_t chat_ws_handler(httpd_req_t *req);
  */
 void pwa_release_fd(httpd_handle_t hd, int sockfd);
 
+struct SubagentEvent {
+    const char *session_id;
+    const char *agent_id;
+    const char *phase;
+    const char *status;
+    const char *agent_type;
+    const char *text;
+    const char *task;
+};
+
+/** Send one structured subagent lifecycle/progress event to its parent chat. */
+void broadcast_subagent_event(const SubagentEvent &event);
+
 /** Broadcast a pre-encoded voice event to every open chat socket, regardless
  *  of the text session each socket is viewing. Caller supplies JSON text. */
 void broadcast_voice_to_pwa(const char *json_text);

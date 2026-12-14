@@ -4,6 +4,7 @@
   import RLSkillSheet from "./RLSkillSheet.svelte";
   import { RL_SKILLS, ROBOT_NAME } from "./rlSkills.js";
   import { installMotionSkill, marketplaceSkillType } from "./skillActions.js";
+  import { rememberSkillVersion } from "./skillUpdates.js";
   import {
     RlInstallError,
     installRlSkill,
@@ -353,6 +354,7 @@
     try {
       await fetchRobotSkills();
       if (generation !== checkoutGeneration) return;
+      if (typeOf(skill) === "awa") rememberSkillVersion(skill.id, skill.current_version);
       // Owning a Move skill and installing it are separate choices. Leave the
       // package in the Store until the owner explicitly downloads it.
       checkoutStage = typeOf(skill) === "wasm" || typeOf(skill) === "rl" ? "owned" : "paid";
@@ -431,12 +433,13 @@
     try {
       // The gateway returns Lua deployment steps; fetching them alone does
       // not put the Move skill on the robot.
-      await installMotionSkill(skill.id, {
+      const result = await installMotionSkill(skill.id, {
         deploySkill,
         enqueueLua,
         grantWrites,
         onPaths: (paths) => rememberDeployment(skill.id, paths),
       });
+      rememberSkillVersion(skill.id, result.version || skill.current_version);
       if (generation !== checkoutGeneration) return;
       checkoutStage = "paid";
     } catch (e) {
@@ -753,9 +756,22 @@
             {#if featured}
               <section class="feat-wrap">
                 <div><span class="kicker">MangDang featured</span><p class="feat-intro">Best new highlights this week</p></div>
-                <button type="button" class="feat" class:motion={kind === "wasm"} onclick={() => openDetail(featured)}>
+                <button type="button" class="feat" class:motion={kind === "wasm"} class:has-banner={Boolean(featured.banner_url)} onclick={() => openDetail(featured)}>
                   <span class="feat-label">Feature preview</span>
-                  <span class="feat-art">{@render icon(featured, 96)}</span>
+                  <span class="feat-art" class:has-banner={Boolean(featured.banner_url)}>
+                    {@render icon(featured, 96)}
+                    {#if featured.banner_url}
+                      <img
+                        class="feat-banner"
+                        src={featured.banner_url}
+                        alt=""
+                        loading="lazy"
+                        referrerpolicy="no-referrer"
+                        onload={(e) => e.currentTarget.parentElement.classList.remove("broken")}
+                        onerror={(e) => e.currentTarget.parentElement.classList.add("broken")}
+                      >
+                    {/if}
+                  </span>
                   <span class="feat-foot">
                     <span class="feat-txt">
                       <span class="feat-name">{featured.title}</span>
@@ -928,19 +944,25 @@
   .feat-wrap { position: relative; display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
   .feat-intro { margin-top: 3px; font-size: 14px; color: var(--sub); }
   .feat {
-    position: relative; overflow: hidden; width: 100%; min-height: 260px; border: none; border-radius: 24px; padding: 20px 22px 22px; cursor: pointer; text-align: left;
-    background: var(--mpx-yellow); color: var(--ink);
-    display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    --feat-bg: var(--mpx-yellow); --feat-overlay: rgba(255, 223, 0, 0.94);
+    position: relative; overflow: hidden; width: 100%; height: 220px; min-height: 220px; border: none; border-radius: 24px; padding: 0; cursor: pointer; text-align: left;
+    background: var(--feat-bg); color: var(--ink);
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 0;
     box-shadow: 0 8px 26px rgba(139, 124, 0, 0.12);
   }
   .feat::after { content: ""; position: absolute; width: 210px; height: 210px; top: 24px; right: -74px; border: 1px solid rgba(17,17,17,.1); border-radius: 50%; pointer-events: none; }
-  .feat.motion { background: #CFE3FF; box-shadow: 0 8px 26px rgba(31, 95, 191, 0.1); }
-  .feat-label { align-self: center; font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.65; }
-  .feat-art { display: flex; align-items: center; justify-content: center; height: 96px; }
+  .feat.motion { --feat-bg: #CFE3FF; --feat-overlay: rgba(207, 227, 255, 0.94); box-shadow: 0 8px 26px rgba(31, 95, 191, 0.1); }
+  .feat.has-banner::before { content: ""; position: absolute; z-index: 1; inset: 30% 0 0; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--feat-overlay) 58%, var(--feat-bg)); }
+  .feat.has-banner::after { display: none; }
+  .feat-label { position: absolute; z-index: 2; top: 14px; left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.82); font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; white-space: nowrap; }
+  .feat-art { position: absolute; z-index: 0; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  .feat-art.has-banner { overflow: hidden; background: var(--ground); }
+  .feat-banner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .feat-art:global(.broken) .feat-banner { display: none; }
   .feat-art .app-ico i { width: 20px; height: 56px; border-radius: 8px; transform-origin: 50% 60%; animation: blink 4.2s ease-in-out infinite; }
   .feat-art .app-ico i + i { animation-delay: 0.05s; }
   @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
-  .feat-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-right: 88px; }
+  .feat-foot { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; width: 100%; margin-top: auto; padding: 18px 88px 20px 20px; }
   .feat-txt { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .feat-name { font-size: 22px; line-height: 1.12; font-weight: 800; letter-spacing: -0.025em; }
   .feat-desc { font-size: 12px; line-height: 1.35; color: rgba(17, 17, 17, 0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -990,7 +1012,7 @@
     overflow: hidden;
   }
   .app-ico.motion { background: #CFE3FF; }
-  .app-ico img { width: 100%; height: 100%; object-fit: cover; }
+  .app-ico img { width: 100%; height: 100%; object-fit: contain; }
   .app-ico.has-image:not(.broken) { background: var(--ground); }
   .app-ico.has-image:not(.broken) i { display: none; }
   .app-ico:global(.broken) img { display: none; }

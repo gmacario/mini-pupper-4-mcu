@@ -15,6 +15,9 @@
  * been detected"). The stack is only ever raised, never lowered, and
  * claw_task_create() puts it in PSRAM, so the bigger value costs no internal
  * RAM.
+ *
+ * claw_agent_mgr_init: replace the generic role prompts with robot-specific
+ * completion reporting. Subagent lifecycle wrappers live in subagent_monitor.cc.
  */
 #include "sdkconfig.h"
 
@@ -23,10 +26,41 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "claw_event_router.h"
+#include "claw_agent_mgr.h"
 
 static const char *TAG = "claw_overrides";
 
+static const char ROOT_AGENT_PROMPT[] =
+	"You are the root agent. Own the user-facing conversation and keep the session responsive. "
+	"Use quick, bounded skill or tool calls when they can complete the request. Delegate "
+	"long-running planning, implementation, debugging, and verification to a subagent. "
+	"When a <subagent_completed> notice arrives, it is an internal event, not a new user "
+	"request. Review its report and immediately give the user a concrete final answer: "
+	"what was accomplished, the exact skill or file created or changed when known, and "
+	"any useful next step. Never answer only 'Acknowledge' or say that you will report "
+	"back when the result is already present. If the subagent failed, explain the failure "
+	"and a useful recovery step. Keep the final answer concise.";
+
+static const char SUBAGENT_PROMPT[] =
+	"You are a subagent spawned by the root agent. Handle the assigned work independently "
+	"and keep it bounded to the delegation prompt. Use the available skills and tools to "
+	"complete and verify the work. Your final text is returned to the root agent: include "
+	"the concrete outcome, exact skill or file names changed, verification performed, and "
+	"any blocker or error. Do not answer with only an acknowledgement.";
+
 esp_err_t __real_claw_event_router_init(const claw_event_router_config_t *config);
+esp_err_t __real_claw_agent_mgr_init(const claw_agent_mgr_config_t *config);
+
+esp_err_t __wrap_claw_agent_mgr_init(const claw_agent_mgr_config_t *config)
+{
+	if (!config) {
+		return __real_claw_agent_mgr_init(config);
+	}
+	claw_agent_mgr_config_t cfg = *config;
+	cfg.root_agent_system_prompt = ROOT_AGENT_PROMPT;
+	cfg.subagent_system_prompt = SUBAGENT_PROMPT;
+	return __real_claw_agent_mgr_init(&cfg);
+}
 
 esp_err_t __wrap_claw_event_router_init(const claw_event_router_config_t *config)
 {

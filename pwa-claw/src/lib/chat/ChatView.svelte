@@ -11,6 +11,9 @@
   import ChatSidebar from "./ChatSidebar.svelte";
   import ChatMessage from "./ChatMessage.svelte";
   import AgentActivity from "./AgentActivity.svelte";
+  import SubagentCard from "./SubagentCard.svelte";
+  import SubagentModal from "./SubagentModal.svelte";
+  import { applySubagentEvent, finishSubagentReporting } from "./subagentProgress.js";
   import EmptyChat from "./EmptyChat.svelte";
   import VoicePanel from "./VoicePanel.svelte";
   import { appendVoiceMicSample } from "./voiceMicDebug.js";
@@ -71,6 +74,9 @@
   let voiceWakeBusy = $state(false);
   let voiceWakeError = $state("");
   let showVoicePanel = $state(false);
+  let selectedAgentId = $state(null);
+  let selectedAgent = $derived(messages.find((message) =>
+    message.role === "subagent" && message.agentId === selectedAgentId));
   /* MCP ASR/TTS and mic diagnostics are deliberately ephemeral: these arrays
      are the only copies and are never persisted with a conversation. */
   let liveVoiceMessages = $state([]);
@@ -289,6 +295,7 @@
     conversationArchived = !!convo.archived;
     markConversationRead(convo.id);
     voiceWakeError = "";
+    selectedAgentId = null;
     sending = false;
     if (window.innerWidth < 768) showSidebar = false;
     sendSessionReset(sessionId);
@@ -302,6 +309,7 @@
     pendingActions = [];
     conversationArchived = false;
     voiceWakeError = "";
+    selectedAgentId = null;
     sending = false;
     brain = nextBrain;
     if (brain === BRAINS.LOCAL && !localBrainAvailable) brain = BRAINS.CLOUD;
@@ -492,6 +500,11 @@
     // but this client-side guard also covers queued frames and older firmware.
     if (data.session_id && data.session_id !== sessionId) return;
 
+    if (data.type === "subagent") {
+      messages = applySubagentEvent(messages, data);
+      return;
+    }
+
     // ── Chunked chat_reply reassembly (array-based like original) ──
     if (data.type === "chat_reply_chunk") {
       const sid = data.session_id;
@@ -620,6 +633,7 @@
         sending = false;
         return;
       }
+      messages = finishSubagentReporting(messages);
       // Mark the most recent user message as completed
       const lastIdx = lastUserIdx();
       if (lastIdx >= 0) {
@@ -917,13 +931,17 @@
                   <span>{formatDateLabel(msg)}</span>
                 </div>
               {/if}
-              <ChatMessage
-                {msg}
-                isFirst={i === 0}
-                isLastInGroup={i === messages.length - 1 || messages[i + 1]?.role !== msg.role}
-                busy={i === messages.length - 1}
-                {respondPermission}
-              />
+              {#if msg.role === "subagent"}
+                <SubagentCard agent={msg} onclick={() => (selectedAgentId = msg.agentId)} />
+              {:else}
+                <ChatMessage
+                  {msg}
+                  isFirst={i === 0}
+                  isLastInGroup={i === messages.length - 1 || messages[i + 1]?.role !== msg.role}
+                  busy={i === messages.length - 1}
+                  {respondPermission}
+                />
+              {/if}
             {/if}
           {/each}
 
@@ -994,6 +1012,10 @@
       onStop={endVoiceSession}
       onClose={closeVoicePanel}
     />
+  {/if}
+
+  {#if selectedAgent}
+    <SubagentModal agent={selectedAgent} onClose={() => (selectedAgentId = null)} />
   {/if}
 </div>
 
