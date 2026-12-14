@@ -1,9 +1,78 @@
-# Mini Pupper 4 firmware (MPX-Dog)
+<h1 align="center">Mini Pupper 4 firmware</h1>
 
-**The firmware for the Mini Pupper 4's ESP32-S3.** It runs the robot on its own: the 200 Hz
-servo loop and gaits, the face on the screen, voice and chat, the Wi-Fi hotspot and the phone
-app it serves, Move skills in a WebAssembly sandbox, and reinforcement-learning walk policies at
-50 Hz. No Raspberry Pi and no app store needed: open the robot's address in a phone browser.
+<p align="center">
+  <b>A robot dog that runs on one ESP32-S3.</b><br>
+  Gaits, flips, reinforcement learning, voice and its own phone app, with no Raspberry Pi and nothing to install.
+</p>
+
+<p align="center">
+  <a href="https://www.kickstarter.com/projects/mdrobotkits/mini-pupper-4-from-learning-to-earning-with-3dof-motors"><img alt="Kickstarter" src="https://img.shields.io/badge/Kickstarter-Mini%20Pupper%204-05CE78?logo=kickstarter&logoColor=white"></a>
+  <img alt="ESP32-S3" src="https://img.shields.io/badge/chip-ESP32--S3-E7352C?logo=espressif&logoColor=white">
+  <img alt="ESP-IDF v5.5.4" src="https://img.shields.io/badge/ESP--IDF-v5.5.4-E7352C?logo=espressif&logoColor=white">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+</p>
+
+<p align="center">
+  <img src="docs/media/backflip.gif" width="720" alt="Mini Pupper 4 doing a backflip">
+</p>
+
+<p align="center">
+  <a href="#what-it-can-do">What it can do</a> ·
+  <a href="#get-one">Get one</a> ·
+  <a href="#quick-start-flash-a-ready-made-image">Quick start</a> ·
+  <a href="#first-connection">First connection</a> ·
+  <a href="#developing">Developing</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+## What it can do
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/flip-sim-to-real.gif" alt="A flip in simulation next to the real robot doing the same flip"></td>
+    <td width="50%"><img src="docs/media/rl-balance-recovery.gif" alt="The robot keeping its balance when pushed and recovering after a fall"></td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Flips, from simulation to the real robot</b><br>
+      Backflips and side flips are worked out in simulation first, then the real robot does the same move.
+    </td>
+    <td valign="top">
+      <b>Reinforcement learning: balance recovery</b><br>
+      A neural network running on the ESP32-S3 keeps it on its feet when pushed, and gets it back up after a fall.
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Voice communication</b><br>
+      Talk to Pupper, the agent on the robot. It answers and acts: runs moves, shows emotions on its face,
+      plays music.
+    </td>
+    <td width="33%" valign="top">
+      <b>Joystick</b><br>
+      Drive it from your phone: the robot serves its own app, so there is nothing to install. A PS4
+      controller works too.
+    </td>
+    <td width="33%" valign="top">
+      <b>Marketplace skill store</b><br>
+      Install new moves and skills from the Store, or write your own and upload them. Skills run in a
+      sandbox; the robot's safety limits stay in charge.
+    </td>
+  </tr>
+</table>
+
+## Get one
+
+<p align="center">
+  <img src="docs/media/mini-pupper-4.jpg" width="400" alt="Mini Pupper 4">
+</p>
+
+The robot is **Mini Pupper 4** by MangDang:
+**[back it on Kickstarter](https://www.kickstarter.com/projects/mdrobotkits/mini-pupper-4-from-learning-to-earning-with-3dof-motors)**.
+This repository is the firmware for its ESP32-S3 controller board:
 
 | | |
 |---|---|
@@ -32,7 +101,7 @@ app it serves, Move skills in a WebAssembly sandbox, and reinforcement-learning 
 ## Quick start: flash a ready-made image
 
 No toolchain needed. Download the `.bin` for your robot from the
-[Releases](https://github.com/mangdangroboticsclub/mini_pupper_4_mcu/releases) page:
+[Releases](https://github.com/mangdangroboticsclub/mini-pupper-4-mcu/releases) page:
 
 | Your robot | New robot, or a clean start | Update a robot that is already set up |
 |---|---|---|
@@ -62,8 +131,8 @@ cable.
 From an ESP-IDF terminal:
 
 ```bash
-git clone https://github.com/mangdangroboticsclub/mini_pupper_4_mcu.git
-cd mini_pupper_4_mcu
+git clone https://github.com/mangdangroboticsclub/mini-pupper-4-mcu.git
+cd mini-pupper-4-mcu
 cd pwa-claw && npm ci && cd ..          # phone app dependencies, once
 idf.py build                            # target esp32s3 comes from sdkconfig.defaults
 idf.py -p COM5 flash monitor            # your port; exit the monitor with Ctrl+]
