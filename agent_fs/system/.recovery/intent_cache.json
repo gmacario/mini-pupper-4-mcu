@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "_help": "Each intent has phrase, tool, args, uses and last_used. Use robot_move with args {movement: name}, or mpx_run_skill with args {skill: /file.wasm}. uses and last_used are maintained automatically.",
+  "intents": []
+}

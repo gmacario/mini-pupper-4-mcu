@@ -19,6 +19,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef void (*mpx_test_fn)(void);
 
 void mpx_test_register(const char *name, mpx_test_fn fn);
@@ -93,5 +97,9 @@ int mpx_test_mem_eq(const void *a, const void *b, size_t len);
 void mpx_test_fail_mem(const char *file, int line, const char *a_name,
                        const char *e_name, const unsigned char *a,
                        const unsigned char *e, size_t len);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* MPX_TEST_HARNESS_H */

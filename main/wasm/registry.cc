@@ -156,6 +156,7 @@ bool parse_module(const uint8_t *wasm, std::size_t len, Entry &out)
     out.slug          = json_str(root, "slug");
     out.title         = prompt_text(json_str(root, "title"), 80);
     if (out.title.empty()) out.title = prompt_text(json_str(root, "name"), 80);
+    out.version       = prompt_text(json_str(root, "version"), 32);
     out.description   = prompt_text(json_str(root, "description"), 240);
     if (out.description.empty()) {
         out.description = prompt_text(json_str(root, "summary"), 240);
@@ -357,6 +358,7 @@ std::string to_json()
         cJSON_AddStringToObject(item, "slug", e.slug.c_str());
         cJSON_AddStringToObject(item, "file", e.file.c_str());
         cJSON_AddStringToObject(item, "title", e.title.c_str());
+        cJSON_AddStringToObject(item, "version", e.version.c_str());
         cJSON_AddStringToObject(item, "description", e.description.c_str());
         cJSON *keywords = cJSON_AddArrayToObject(item, "keywords");
         for (const std::string &keyword : e.keywords) {

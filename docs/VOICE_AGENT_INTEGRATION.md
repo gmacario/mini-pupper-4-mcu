@@ -158,7 +158,11 @@ Downlink continues while this barge-in talk is active.
 
 The gateway does not cancel merely because capture opened. Its Silero VAD
 must confirm 250 ms of speech; it then cancels the old turn and sends
-`tts stop reason:"barge_in"`. Firmware immediately frees queued playback,
+`tts stop reason:"barge_in"`. In this negotiated mode the local WebRTC VAD
+does not independently abort playback: residual TTS can otherwise be treated
+as an interruption before the gateway confirms one. The local onset detector
+remains the fallback for music and gateways without speech barge-in.
+Firmware immediately frees queued playback,
 tags every frame with its ingress generation, and serializes abort with
 held-frame decode/output. Thus no pre-abort frame can reach the speaker after
 the flush returns, even if a new reply starts while that frame is held.

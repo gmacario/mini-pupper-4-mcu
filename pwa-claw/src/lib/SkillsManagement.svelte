@@ -21,7 +21,13 @@
   } from "./skillActions.js";
   import RLSkillSheet from "./RLSkillSheet.svelte";
   import { RL_SKILLS, ROBOT_NAME } from "./rlSkills.js";
-  import { readRlInstalls } from "./rlStore.js";
+  import { installRlSkill, readRlInstalls, rlIsInstalled } from "./rlStore.js";
+  import {
+    forgetSkillVersion,
+    readSkillVersions,
+    rememberSkillVersion,
+    updateForVersions,
+  } from "./skillUpdates.js";
 
   /**
    * Web skills run in the Agent and are switched on or off. Move skills are
@@ -43,12 +49,14 @@
   let rlOpen = $state(null);            // the RL skill whose sheet is open
   let rlBuiltins = $state(null);        // GET /v1/policy "builtins"; [] = no RL walk, null = not read yet
   let rlInfo = $state(null);            // the rest of GET /v1/policy (which policy is loaded, its robot)
+  let rlInstalls = $state(readRlInstalls());
   async function loadRl() {
     try {
       const r = await fetch("/v1/policy", { cache: "no-store" });
       const j = r.ok ? await r.json() : null;
       rlBuiltins = j && j.available !== false && Array.isArray(j.builtins) ? j.builtins : [];
       rlInfo = j;
+      rlInstalls = readRlInstalls();
     } catch { rlBuiltins = null; }
   }
   $effect(() => { if (online) loadRl(); });
@@ -57,7 +65,7 @@
   const KIND_TEXT = { continuous: "Runs until you stop it", oneshot: "A motion, once", after_fall: "A get-up" };
   // Installed from the Store (rlStore.js keeps a note on this phone): said so, rather than "uploaded with the SDK"
   const fromStore = (slot, name) => {
-    const note = readRlInstalls()[slot];
+    const note = rlInstalls[slot];
     return !!note && (!name || !note.policy_name || note.policy_name === name);
   };
   const customRl = (info) => {
@@ -102,8 +110,9 @@
     ...(rlInfo?.getup_custom ? [customGetupRl(rlInfo)] : []),
   ]);
   let owned = $state([]);               // /v1/marketplace/robot/skills
-  let catalog = $state({});             // skill id -> { description }
+  let catalog = $state({});             // skill id -> Store listing
   let registry = $state([]);            // /v1/skills/registry skills
+  let installedVersions = $state(readSkillVersions());
   let running = $state(null);           // name of the skill running now
   let loading = $state(true);
   let slow = $state(false);   // still loading after 8 s: say why
@@ -130,6 +139,21 @@
   } catch {}
   function saveDeployed() { try { localStorage.setItem(DEPLOYED_KEY, JSON.stringify(deployed)); } catch {} }
   $effect(() => { onDeployedChange?.(deployed); });
+
+  function rememberVersion(skillId, version) {
+    installedVersions = rememberSkillVersion(skillId, version);
+  }
+
+  function seedMissingVersions() {
+    for (const skill of owned) {
+      const type = marketplaceSkillType(skill);
+      const reg = type === "wasm"
+        ? registryEntryForSkill(registry, skill.skill_id, deployed[skill.skill_id])
+        : null;
+      if ((type !== "awa" && !reg) || installedVersions[skill.skill_id] || reg?.version) continue;
+      rememberVersion(skill.skill_id, skill.installed_version || skill.version || skill.current_version);
+    }
+  }
 
   async function refresh({ quiet = false } = {}) {
     const generation = ++refreshGeneration;
@@ -166,6 +190,7 @@
       }
       onRegistryChange?.(registry);
     }
+    if (ownedRes.status === "fulfilled") seedMissingVersions();
     if (statRes.status === "fulfilled") {
       running = statRes.value?.running ? statRes.value.name || "" : null;
       announceResult(statRes.value);
@@ -215,6 +240,8 @@
     const list = owned.filter((s) => marketplaceSkillType(s)).map((s) => {
       const motion = isMotion(s);
       const reg = motion ? registryEntryForSkill(registry, s.skill_id, deployed[s.skill_id]) : null;
+      const installedVersion = reg?.version || s.installed_version || s.version || installedVersions[s.skill_id];
+      const latestVersion = catalog[s.skill_id]?.current_version || s.current_version;
       return {
         key: s.skill_id,
         name: s.title || pretty(tail(s.skill_id)),
@@ -226,6 +253,7 @@
         file: reg?.file || null,
         valid: reg?.valid !== false,
         error: reg?.error || "",
+        update: motion && !reg ? null : updateForVersions(installedVersion, latestVersion),
         src: s,
       };
     });
@@ -252,6 +280,20 @@
   const webSkills = $derived(items.filter((item) => !item.motion));
   const moveSkills = $derived(items.filter((item) => item.motion));
   const shown = $derived(tab === "web" ? webSkills : moveSkills);
+  const rlDisplaySkills = $derived(rlSkills.map((skill) => {
+    const slot = skill.policy === "getup" ? "getup" : "custom";
+    const note = rlInstalls[slot];
+    const src = note?.id ? owned.find((s) => s.skill_id === note.id) : null;
+    const store = catalog[note?.id] || src;
+    const latestVersion = store?.current_version;
+    const installed = src && rlIsInstalled(src, rlInfo, rlInstalls);
+    return { ...skill, store, update: installed ? updateForVersions(note?.version, latestVersion) : null };
+  }));
+  const updateCounts = $derived({
+    web: webSkills.filter((item) => item.update).length,
+    move: moveSkills.filter((item) => item.update).length,
+    rl: rlDisplaySkills.filter((item) => item.update).length,
+  });
 
   // ── Actions ──
   async function setEnabled(item, on) {
@@ -264,10 +306,33 @@
     busy = null;
   }
 
-  async function install(item) {
+  async function updateWebSkill(item) {
+    if (!item.update || !confirm(`Update ${item.name} from v${item.update.installedVersion} to v${item.update.latestVersion}?`)) return;
+    busy = item.key;
+    rememberVersion(item.key, item.update.latestVersion);
+    await refresh({ quiet: true });
+    say(`${item.name} will use v${item.update.latestVersion} in new sessions`);
+    busy = null;
+  }
+
+  async function updateRlSkill(item) {
+    if (!item.update || !confirm(`Update ${item.title} from v${item.update.installedVersion} to v${item.update.latestVersion}?`)) return;
+    busy = item.id;
+    try {
+      await installRlSkill(item.store, { version: item.update.latestVersion });
+      rlInstalls = readRlInstalls();
+      await loadRl();
+      say(`${item.title} updated to v${item.update.latestVersion}`);
+    } catch (error) {
+      say(error.message || "Update failed", "err");
+    }
+    busy = null;
+  }
+
+  async function install(item, updating = false) {
     busy = item.key;
     try {
-      await installMotionSkill(item.key, {
+      const result = await installMotionSkill(item.key, {
         deploySkill,
         enqueueLua,
         grantWrites,
@@ -278,12 +343,23 @@
           saveDeployed();
         },
       });
+      rememberVersion(item.key, result.version || catalog[item.key]?.current_version || item.src?.current_version);
       await refresh({ quiet: true });
-      say(`${item.name} is on the robot`);
+      say(updating ? `${item.name} updated on the robot` : `${item.name} is on the robot`);
     } catch (error) {
       say(error.message || "Install failed", "err");
     }
     busy = null;
+  }
+
+  async function updateMotionSkill(item) {
+    if (!item.update) return;
+    if (running && running === item.runName) {
+      say("Stop the skill before updating it", "err");
+      return;
+    }
+    if (!confirm(`Update ${item.name} from v${item.update.installedVersion} to v${item.update.latestVersion}?`)) return;
+    await install(item, true);
   }
 
   async function remove(item) {
@@ -299,6 +375,7 @@
       delete next[item.key];
       deployed = next;
       saveDeployed();
+      installedVersions = forgetSkillVersion(item.key);
       await refresh({ quiet: true });
       say(`${item.name} removed from the robot`);
     } catch (error) {
@@ -333,13 +410,16 @@
     <h1>Skills</h1>
     <div class="seg" role="tablist" aria-label="Skill type">
       <button type="button" role="tab" aria-selected={tab === "web"} class:on={tab === "web"} onclick={() => (tab = "web")}>
-        Web skills{loading ? "" : ` · ${webSkills.length}`}
+        <span>Web skills{loading ? "" : ` · ${webSkills.length}`}</span>
+        {#if updateCounts.web}<span class="update-dot" aria-hidden="true"></span><span class="sr">{updateCounts.web} {updateCounts.web === 1 ? "update" : "updates"} available</span>{/if}
       </button>
       <button type="button" role="tab" aria-selected={tab === "move"} class:on={tab === "move"} onclick={() => (tab = "move")}>
-        Move skills{loading ? "" : ` · ${moveSkills.length}`}
+        <span>Move skills{loading ? "" : ` · ${moveSkills.length}`}</span>
+        {#if updateCounts.move}<span class="update-dot" aria-hidden="true"></span><span class="sr">{updateCounts.move} {updateCounts.move === 1 ? "update" : "updates"} available</span>{/if}
       </button>
       <button type="button" role="tab" aria-selected={tab === "rl"} class:on={tab === "rl"} onclick={() => (tab = "rl")}>
-        RL skills{rlBuiltins === null ? "" : ` · ${rlSkills.length}`}
+        <span>RL skills{rlBuiltins === null ? "" : ` · ${rlDisplaySkills.length}`}</span>
+        {#if updateCounts.rl}<span class="update-dot" aria-hidden="true"></span><span class="sr">{updateCounts.rl} {updateCounts.rl === 1 ? "update" : "updates"} available</span>{/if}
       </button>
     </div>
   </header>
@@ -364,8 +444,8 @@
           </div>
         {:else}
           <ul class="list">
-            {#each rlSkills as r (r.id)}
-              <li class="card">
+            {#each rlDisplaySkills as r (r.id)}
+              <li class="card" class:busy={busy === r.id}>
                 <span class="ico rl" aria-hidden="true">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.5 7.5l3.5 8.5M16.5 7.5L13 16M8 6h8"/></svg>
                 </span>
@@ -373,9 +453,15 @@
                   <span class="name">{r.title}</span>
                   <span class="desc">{r.tagline}</span>
                   <span class="chip rl">RL skill · for {ROBOT_NAME[r.robot] || r.robot}</span>
+                  {#if r.update}<span class="chip update">v{r.update.installedVersion} → v{r.update.latestVersion}</span>{/if}
                 </div>
                 <div class="acts">
-                  <button type="button" class="btn dark" onclick={() => (rlOpen = r)} aria-label="Open {r.title}">Open</button>
+                  {#if r.update}
+                    <button type="button" class="btn update-btn" disabled={busy === r.id} onclick={() => updateRlSkill(r)} aria-label="Update {r.title} to version {r.update.latestVersion}">
+                      {busy === r.id ? "Updating…" : "Update"}
+                    </button>
+                  {/if}
+                  <button type="button" class="btn dark" disabled={busy === r.id} onclick={() => (rlOpen = r)} aria-label="Open {r.title}">Open</button>
                 </div>
               </li>
             {/each}
@@ -410,13 +496,24 @@
                 <span class="name">{item.name}</span>
                 {#if item.desc}<span class="desc">{item.desc}</span>{/if}
                 <span class="chip" class:motion={item.motion}>{item.motion ? "Move skill · Robot" : "Web skill · Agent"}</span>
+                {#if item.update}<span class="chip update">v{item.update.installedVersion} → v{item.update.latestVersion}</span>{/if}
               </div>
               <div class="acts">
                 {#if !item.motion}
+                  {#if item.update}
+                    <button type="button" class="btn update-btn" disabled={busy === item.key} onclick={() => updateWebSkill(item)} aria-label="Update {item.name} to version {item.update.latestVersion}">
+                      {busy === item.key ? "Updating…" : "Update"}
+                    </button>
+                  {/if}
                   <button type="button" class="btn" class:dark={item.enabled} disabled={busy === item.key} onclick={() => setEnabled(item, !item.enabled)} aria-label="{item.enabled ? 'Turn off' : 'Turn on'} {item.name}">
                     {item.enabled ? "Turn off" : "Turn on"}
                   </button>
                 {:else if item.installed}
+                  {#if item.update}
+                    <button type="button" class="btn update-btn" disabled={busy === item.key || isRunning} onclick={() => updateMotionSkill(item)} aria-label="Update {item.name} to version {item.update.latestVersion}">
+                      {busy === item.key ? "Updating…" : "Update"}
+                    </button>
+                  {/if}
                   {#if item.valid !== false}
                     <button type="button" class="btn skill-run" class:running={isRunning} disabled={busy === item.key || (running && !isRunning)} onclick={() => run(item)} aria-label="{isRunning ? 'Stop' : 'Run'} {item.name}">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -466,9 +563,12 @@
   .head { flex-shrink: 0; width: 100%; max-width: var(--page-max); margin: 0 auto; padding: calc(26px + var(--safe-top)) 20px 8px; display: flex; flex-direction: column; gap: 16px; }
   h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
   .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--hair); border-radius: 16px; padding: 4px; gap: 4px; }
-  .seg button { height: 44px; padding: 0 4px; border: none; border-radius: 12px; background: transparent; color: #4F4C46; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg button { height: 44px; padding: 0 4px; border: none; border-radius: 12px; background: transparent; color: #4F4C46; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .seg button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
   .seg button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .update-dot { width: 7px; height: 7px; border-radius: 50%; background: #1F5FBF; flex-shrink: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   .scroll { flex: 1; min-height: 0; overflow-y: auto; }
   .inner { max-width: var(--page-max); margin: 0 auto; padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -486,9 +586,11 @@
   .chip { align-self: flex-start; margin-top: 2px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: #FFF6B0; color: #5B4E00; }
   .chip.motion { background: #E3EEFF; color: #1F4F99; }
   .chip.rl { background: #EDEBE6; color: var(--ink); }
+  .chip.update { background: #E3EEFF; color: #1F4F99; }
   .acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
   .btn { height: 40px; min-width: 84px; padding: 0 14px; border-radius: 20px; border: none; background: var(--ground); color: var(--ink); font-size: 14px; font-weight: 800; cursor: pointer; }
   .btn.dark { background: var(--ink); color: var(--mpx-yellow); }
+  .btn.update-btn { background: #E3EEFF; color: #1F4F99; }
   .skill-run { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 96px; background: var(--mpx-yellow); color: var(--ink); box-shadow: 0 2px 5px #1f252d1a; transition: transform 120ms ease, box-shadow 120ms ease; }
   .skill-run:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 8px #1f252d26; }
   .skill-run:active:not(:disabled) { transform: translateY(0); box-shadow: 0 1px 3px #1f252d1a; }
