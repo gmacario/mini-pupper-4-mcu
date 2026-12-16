@@ -48,12 +48,16 @@
         do {
           joyAgain = false;
           try {
+            // Give up on a packet stuck longer than 400 ms and send the latest axes instead (as Controller.svelte
+            // does): on weaker Wi-Fi one slow request held every later packet behind it, so the robot reacted late
+            // to the stick or stepped in place while it was held.
             await fetch("/v1/robot/joy", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ f: joyF, s: joyS, t: joyT }),
+              signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(400) : undefined,
             });
-          } catch { /* the held stick retries on the next tick */ }
+          } catch { /* timed out or failed: the held stick retries on the next tick */ }
         } while (joyAgain);
       } finally { joySending = false; }
     })();

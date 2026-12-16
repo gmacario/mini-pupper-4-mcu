@@ -325,8 +325,8 @@ const GaitName GAIT_NAMES[] = {
     { "alive",        GaitCmd::Alive },
     { "hiptest",      GaitCmd::HipTest },
     // "backflip" (voice: "do a backflip") is an alias, resolved by name in
-    // gait_from_name() to BACKFLIP_DEFAULT below: the 405 g flip that keeps the
-    // screen off the floor. Listed here so robot_get_state offers the plain
+    // gait_from_name() to BACKFLIP_DEFAULT below: Backflip 2, the app's "Backflip
+    // safe with screen". Listed here so robot_get_state offers the plain
     // name; gait_to_name() never answers it. The other presets and every
     // trajopt table are found by their own names.
     { "backflip",     static_cast<GaitCmd>(GAIT_BF_BASE + 1) },
@@ -1053,8 +1053,9 @@ GaitCmd current_gait_cmd()
 
 // ── The gait name table ──────────────────────────────────────
 
-// What plain "backflip" runs (the app's "Backflip safe with screen", moves_mpe.inc BF_PRESETS).
-constexpr const char *BACKFLIP_DEFAULT = "backflip_k7_405_l2d3";
+// What plain "backflip" runs (the app's "Backflip safe with screen", moves_mpe.inc BF_PRESETS): Backflip 2 since
+// 2026-12-09 (before: backflip_k7_405_l2d3, still there by its own name).
+constexpr const char *BACKFLIP_DEFAULT = "backflip2";
 
 bool gait_from_name(const char *name, GaitCmd &out)
 {

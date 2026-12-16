@@ -689,6 +689,49 @@ static const int16_t BF_T13_DELTA[8][13] = {
 static const uint16_t BF_T13_MOVE [9] = {  1000,   600,    16,    27,    61,    67,    33,   109,   600 };
 static const uint16_t BF_T13_DELAY[9] = {   500,   300,    20,    52,    41,    94,    44,   162,   300 };
 static const uint8_t  BF_T13_BLEND[9] = {   100,   100,   100,   100,   100,   100,   100,   100,   100 };
+// Backflip 2 (2026-12-07): a maker's table (Japanese keyframe tool, "バク転"), the same 9-frame shape and nearly the
+// same timing as L2D3, given as paw positions from the hip (mm, forward +, height + down, roll 0) and converted to
+// ticks with the firmware's leg IK (the front paws go above the shoulders in frames 4-5). Different push and landing:
+// it lands on the paws first and does not over-spin on a full battery. MuJoCo (minipupper-backflip, 4 servo models):
+// upright 1/4 at 12.0 V, 2/4 at 12.6 V, 4/4 at 13.2 V and 14.5 V; on the normal servo setting it never turns over.
+// So: Strong and a well-charged battery. No landing shift (the maker's table has none).
+static const uint16_t BF_T14_REF[13] =
+    {    0,  425,  514,  658,  495,  507,  367,  504,  590,  455,  499,  512,  603 };
+static const int16_t BF_T14_DELTA[8][13] = {
+    {   0,    0,  -91, -229,    0,   93,  229,    0, -138,  -72,    0,  137,   71},
+    {   0,    0, -150,   63,    0,  150,  -64,    0, -144,  -46,    0,  143,   45},
+    {   0,    0, -200,    9,    0,  200,   -9,    0, -239,   -6,    0,  238,    6},
+    {   0,    0, -395, -448,    0,  396,  447,    0,  182,  388,    0, -182, -389},
+    {   0,    0, -361, -447,    0,  361,  460,    0, -243,  -34,    0,  243,   33},
+    {   0,    0,   74,  -40,    0,  -73,   40,    0,  227,  120,    0, -228, -122},
+    {   0,    0,  149,   -9,    0, -147,    9,    0,  227,  118,    0, -227, -119},
+    {   0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0},
+};
+static const uint16_t BF_T14_MOVE [9] = {  1000,   600,    16,    20,    61,    67,    33,   109,   600 };
+static const uint16_t BF_T14_DELAY[9] = {   500,   300,    20,    52,    41,   100,    44,   162,   300 };
+static const uint8_t  BF_T14_BLEND[9] = {   100,   100,   100,   100,   100,   100,   100,   100,   100 };
+// Side flip (2026-12-09): a full sideways roll over the robot's LEFT side, back onto its paws - like the maker's
+// side flip video (H0meMadeGarbage). Made in minipupper-backflip's sim (fitted to real flips, Strong), CMA-ES:
+// crouch with the feet in, the RIGHT legs push up and sideways (the body rolls up onto its left legs), then the LEFT
+// legs push (flight, upside down), tuck, reach with the legs splayed, and the left legs kick the last 90 deg from the
+// side onto the feet. Sim: upright after 360 deg on 24/24 (6 servo models x 11.5-13.2 V), 12/12 slippery or grippy
+// floor, 12/12 mass +-5 %; the normal servo setting 5/6.
+// v2 (re-optimised for 13-15 V after one over-rotation) did not turn over at all on the real robot: back to v1, which
+// landed 3 of 4 on the real robot (minipupperesp, Strong).
+static const uint16_t BF_T15_REF[13] =
+    {    0,  425,  514,  658,  495,  507,  367,  504,  590,  455,  499,  512,  603 };
+static const int16_t BF_T15_DELTA[7][13] = {
+    {   0,   28,   83,  -32,  -17,  -83,   32,  -28,   83,  -32,   17,  -83,   32},
+    {   0,    8,  -31,   98,  -57,  -42,   15,   -8,  -31,   98,   57,  -42,   15},
+    {   0,    0,  117,  -39,   81,  105,  -92,    0,  117,  -39,  -81,  105,  -92},
+    {   0,    0,  178,  -27,    0, -178,   28,    0,  178,  -27,    0, -178,   28},
+    {   0,  -71,   69,  -27,   71,  -69,   27,   71,   69,  -27,  -71,  -69,   27},
+    {   0,  -61,    8,    6,   35,  -37,   12,   61,    8,    6,  -35,  -37,   12},
+    {   0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0},
+};
+static const uint16_t BF_T15_MOVE [8] = {  1000,   500,    75,    43,   100,    24,   158,   600 };
+static const uint16_t BF_T15_DELAY[8] = {   500,   300,    22,   136,   166,   170,   152,   300 };
+static const uint8_t  BF_T15_BLEND[8] = {   100,   100,   100,   100,   100,   100,   100,   100 };
 
 struct BfPreset {
     const char     *name;       // wire name
@@ -730,8 +773,14 @@ const BfPreset BF_PRESETS[] = {
       BF_T11_REF, &BF_T11_DELTA[0][0], BF_T11_MOVE, BF_T11_DELAY, BF_T11_BLEND, 5, 14 },
     // minipupperesp's 405 g flip L2D3, with its fixed +6 ms after frame 5 for "Backflip K7 405..." names
     // (L2, the same push without the screen-safe landing, was removed 2026-12-01)
-    { "backflip_k7_405_l2d3", "Backflip safe with screen (K7 405 L2D3): L2 push + landing that keeps the display off the floor (minipupperesp), Strong", 9,
+    { "backflip_k7_405_l2d3", "Backflip K7 405 L2D3 (the default before Backflip 2): L2 push + landing that keeps the display off the floor (minipupperesp), Strong", 9,
       BF_T13_REF, &BF_T13_DELTA[0][0], BF_T13_MOVE, BF_T13_DELAY, BF_T13_BLEND, 5, 6 },
+    // the default backflip (plain "backflip") and the app's "Backflip safe with screen": the maker's table (see BF_T14)
+    { "backflip2",          "Backflip safe with screen (Backflip 2, maker's table): lands paws first; needs Strong and a well-charged battery", 9,
+      BF_T14_REF, &BF_T14_DELTA[0][0], BF_T14_MOVE, BF_T14_DELAY, BF_T14_BLEND, 0, 0 },
+    // the app's "Side flip" button (see BF_T15), Strong
+    { "sideflip",           "Side flip: a full sideways roll over its left side, back onto its paws (Strong)", 8,
+      BF_T15_REF, &BF_T15_DELTA[0][0], BF_T15_MOVE, BF_T15_DELAY, BF_T15_BLEND, 0, 0 },
 };
 constexpr int BF_NPRESETS = sizeof(BF_PRESETS) / sizeof(BF_PRESETS[0]);
 constexpr int BF_MAX_FRAMES = 32;
